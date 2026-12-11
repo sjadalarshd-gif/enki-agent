@@ -321,21 +321,25 @@ TOOL_DECLARATIONS = [
 
 class EnkiBrain:
     def __init__(self) -> None:
-        self._client: genai.Client | None = None
+        self._clients: dict[str, genai.Client] = {}
 
-    def _get_client(self) -> genai.Client:
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not api_key:
+    def _get_api_keys(self) -> list[str]:
+        raw = os.environ.get("GEMINI_API_KEYS", "").strip() or os.environ.get("GEMINI_API_KEY", "").strip()
+        keys = [k.strip() for k in raw.split(",") if k.strip()]
+        if not keys:
             raise RuntimeError("GEMINI_API_KEY غير مضبوط بعد!")
-        if self._client is None:
-            self._client = genai.Client(
+        return keys
+
+    def _get_client(self, api_key: str) -> genai.Client:
+        if api_key not in self._clients:
+            self._clients[api_key] = genai.Client(
                 api_key=api_key,
                 http_options=types.HttpOptions(timeout=55000),
             )
-        return self._client
+        return self._clients[api_key]
 
     def reset_client(self) -> None:
-        self._client = None
+        self._clients.clear()
 
     def _ordered_models(self) -> list[str]:
         pref = get_preferred_model()
@@ -349,7 +353,7 @@ class EnkiBrain:
         system_prompt: str,
         use_tools: bool = True,
     ):
-        client = self._get_client()
+        api_keys = self._get_api_keys()
         think_level = get_thinking_level()
         last_err = None
         for model_name in self._ordered_models():
@@ -363,24 +367,25 @@ class EnkiBrain:
                 config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=think_level)
 
             cfg = types.GenerateContentConfig(**config_kwargs)
-            try:
-                resp = await asyncio.to_thread(
-                    client.models.generate_content,
-                    model=model_name,
-                    contents=contents,
-                    config=cfg,
-                )
-                return resp, model_name
-            except Exception as exc:
-                last_err = exc
-                err_s = str(exc).lower()
-                # Retry next model on quota / rate-limit / unavailable / timeout / not found
-                if any(
-                    k in err_s
-                    for k in ("429", "quota", "resource_exhausted", "503", "504", "500", "deadline", "timeout", "overloaded", "not found", "404")
-                ):
-                    continue
-                raise
+            for api_key in api_keys:
+                client = self._get_client(api_key)
+                try:
+                    resp = await asyncio.to_thread(
+                        client.models.generate_content,
+                        model=model_name,
+                        contents=contents,
+                        config=cfg,
+                    )
+                    return resp, model_name
+                except Exception as exc:
+                    last_err = exc
+                    err_s = str(exc).lower()
+                    if any(
+                        k in err_s
+                        for k in ("429", "quota", "resource_exhausted", "503", "504", "500", "deadline", "timeout", "overloaded", "not found", "404")
+                    ):
+                        continue
+                    raise
         raise RuntimeError(f"تعذر الاتصال بموديلات Gemini: {last_err}")
 
     async def _execute_tool(
