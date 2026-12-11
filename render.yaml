@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: enki-agent
+    runtime: docker
+    plan: free
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_USER_ID
+        value: "1651036234"
+      - key: TIMEZONE
+        value: "Asia/Baghdad"
+      - key: PREFERRED_MODEL
+        value: "gemini-4-hydrogen"
+      - key: THINKING_LEVEL
+        value: "LOW"
