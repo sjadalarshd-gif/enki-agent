@@ -25,11 +25,17 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
         "supports_custom_url": False,
         "env_keys": ["GEMINI_API_KEYS", "GEMINI_API_KEY"],
         "default_models": [
+            "gemini-4-neon",
+            "gemini-4-hydrogen",
+            "gemini-4-carbon",
+            "gemini-4-argon",
+            "gemini-3.8-flash",
+            "gemini-3.7-flash",
             "gemini-3.5-flash",
-            "gemini-3-flash-preview",
-            "gemini-flash-lite-latest",
             "gemini-3.5-flash-lite",
-            "gemini-2.5-pro",
+            "gemini-flash-lite-latest",
+            "gemini-3.1-pro-preview",
+            "gemma-4-31b-it",
         ],
         "description_ar": "ممتاز للوسائط (صوت عراقي، صور، PDF) والأدوات الذكية. مجاني بسقف يومي ممتاز.",
     },
@@ -114,9 +120,10 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
 }
 
 DEFAULT_ROUTING = {
-    "primary": {"provider": "gemini", "model": "gemini-3.5-flash"},
+    "primary": {"provider": "gemini", "model": "gemini-4-neon"},
     "fallbacks": [
-        {"provider": "gemini", "model": "gemini-flash-lite-latest"},
+        {"provider": "gemini", "model": "gemini-4-hydrogen"},
+        {"provider": "gemini", "model": "gemini-3.8-flash"},
         {"provider": "groq", "model": "openai/gpt-oss-120b"},
         {"provider": "openrouter", "model": "openrouter/free"},
         {"provider": "cerebras", "model": "llama-3.3-70b"},
@@ -212,7 +219,7 @@ class ProviderStore:
             if saved_routing is None:
                 routing = json.loads(json.dumps(DEFAULT_ROUTING))
                 env_pref = os.environ.get("PREFERRED_MODEL", "").strip()
-                if env_pref and env_pref != "auto" and not env_pref.startswith("gemini-4-"):
+                if env_pref and env_pref != "auto":
                     routing["primary"] = {"provider": "gemini", "model": env_pref}
                 env_think = os.environ.get("THINKING_LEVEL", "").strip().upper()
                 if env_think in ("LOW", "MEDIUM", "HIGH"):
@@ -566,7 +573,10 @@ class ProviderStore:
                     if "generateContent" not in methods:
                         continue
                     name = str(item.get("name", "")).replace("models/", "")
-                    if not name or "embedding" in name or "aqa" in name or "imagen" in name or "veo" in name:
+                    if not name or any(
+                        skip in name
+                        for skip in ("embedding", "aqa", "imagen", "veo", "-tts", "-image", "nano-banana", "transcribe", "robotics", "computer-use")
+                    ):
                         continue
                     models.append(name)
                 return models

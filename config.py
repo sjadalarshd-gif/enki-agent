@@ -54,18 +54,25 @@ TIMEZONE = os.environ.get("TIMEZONE", "Asia/Baghdad")
 
 # Ordered fallback chain for Gemini Developer API
 GEMINI_MODELS = [
+    "gemini-4-neon",
+    "gemini-4-hydrogen",
+    "gemini-4-carbon",
+    "gemini-4-argon",
+    "gemini-3.8-flash",
     "gemini-3.5-flash",
-    "gemini-3-flash-preview",
-    "gemini-flash-lite-latest",
     "gemini-3.5-flash-lite",
-    "gemini-2.5-pro",
+    "gemini-flash-lite-latest",
 ]
 
 MODEL_ALIASES = {
+    "neon": ("gemini", "gemini-4-neon"),
+    "hydrogen": ("gemini", "gemini-4-hydrogen"),
+    "carbon": ("gemini", "gemini-4-carbon"),
+    "argon": ("gemini", "gemini-4-argon"),
+    "flash38": ("gemini", "gemini-3.8-flash"),
     "flash": ("gemini", "gemini-3.5-flash"),
-    "flash3": ("gemini", "gemini-3-flash-preview"),
     "lite": ("gemini", "gemini-flash-lite-latest"),
-    "pro": ("gemini", "gemini-2.5-pro"),
+    "pro": ("gemini", "gemini-3.1-pro-preview"),
     "groq": ("groq", "openai/gpt-oss-120b"),
     "qwen": ("groq", "qwen/qwen3.8-27b"),
     "openrouter": ("openrouter", "openrouter/free"),
