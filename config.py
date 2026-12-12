@@ -52,22 +52,51 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 TIMEZONE = os.environ.get("TIMEZONE", "Asia/Baghdad")
 
-# Ordered fallback chain for Gemini Developer API — starts with Gemini 4 Hydrogen!
+# Ordered fallback chain for Gemini Developer API
 GEMINI_MODELS = [
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
     "gemini-3.5-flash",
+    "gemini-3-flash-preview",
+    "gemini-flash-lite-latest",
     "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
+    "gemini-2.5-pro",
 ]
 
 MODEL_ALIASES = {
-    "hydrogen": "gemini-4-hydrogen",
-    "neon": "gemini-4-neon",
-    "flash": "gemini-3.5-flash",
-    "lite": "gemini-3.5-flash-lite",
-    "auto": "auto",
+    "flash": ("gemini", "gemini-3.5-flash"),
+    "flash3": ("gemini", "gemini-3-flash-preview"),
+    "lite": ("gemini", "gemini-flash-lite-latest"),
+    "pro": ("gemini", "gemini-2.5-pro"),
+    "groq": ("groq", "openai/gpt-oss-120b"),
+    "qwen": ("groq", "qwen/qwen3.8-27b"),
+    "openrouter": ("openrouter", "openrouter/free"),
+    "deepseek": ("openrouter", "deepseek/deepseek-r1:free"),
+    "cerebras": ("cerebras", "llama-3.3-70b"),
 }
+
+
+def get_panel_port() -> int:
+    raw = os.environ.get("PORT", "7860").strip()
+    return int(raw) if raw.isdigit() else 7860
+
+
+def get_public_panel_url() -> str:
+    """Auto-detect the public HTTPS URL on Hugging Face Spaces, Render, Railway, or custom PUBLIC_URL."""
+    for env_name in ("PUBLIC_URL", "RENDER_EXTERNAL_URL"):
+        val = os.environ.get(env_name, "").strip().rstrip("/")
+        if val:
+            return val
+    space_host = os.environ.get("SPACE_HOST", "").strip()
+    if space_host:
+        return f"https://{space_host}"
+    space_id = os.environ.get("SPACE_ID", "").strip()
+    if space_id and "/" in space_id:
+        user, name = space_id.split("/", 1)
+        slug = f"{user}-{name}".lower().replace("_", "-")
+        return f"https://{slug}.hf.space"
+    railway = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
+    if railway:
+        return f"https://{railway}"
+    return f"http://127.0.0.1:{get_panel_port()}"
 
 
 def get_preferred_model() -> str:

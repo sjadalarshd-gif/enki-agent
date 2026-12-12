@@ -3,16 +3,23 @@ services:
     name: enki-agent
     runtime: docker
     plan: free
+    healthCheckPath: /health
     envVars:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
+      - key: PANEL_PASSWORD
+        sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
         sync: false
       - key: ALLOWED_USER_ID
         value: "1651036234"
       - key: TIMEZONE
         value: "Asia/Baghdad"
       - key: PREFERRED_MODEL
-        value: "gemini-4-hydrogen"
+        value: "gemini-3.5-flash"
       - key: THINKING_LEVEL
         value: "LOW"

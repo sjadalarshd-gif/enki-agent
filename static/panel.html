@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Enki Control Center — لوحة تحكم إنكي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-subtle: #f4f7f9;
+      --card: #ffffff;
+      --card-elev: #f8fbfc;
+      --border: #e2eaef;
+      --text: #0c141c;
+      --text-muted: #5c7080;
+      --accent: #00b8d4;
+      --accent-strong: #0097a7;
+      --accent-soft: rgba(0, 184, 212, 0.11);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.12);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --err: #ef4444;
+      --err-soft: rgba(239, 68, 68, 0.12);
+      --shadow: 0 8px 28px rgba(12, 20, 28, 0.06);
+      --radius: 18px;
+      --radius-sm: 12px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #000000;
+      --bg-subtle: #080d11;
+      --card: #0c1218;
+      --card-elev: #111a22;
+      --border: #1b2833;
+      --text: #f1f7fa;
+      --text-muted: #88a0b2;
+      --accent: #22d3ee;
+      --accent-strong: #06b6d4;
+      --accent-soft: rgba(34, 211, 238, 0.12);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.13);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.14);
+      --err: #f87171;
+      --err-soft: rgba(248, 113, 113, 0.14);
+      --shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      line-height: 1.55;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Subtle top radial turquoise glow */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto 0;
+      height: 260px;
+      background: radial-gradient(60% 100% at 50% 0%, var(--accent-soft), transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 18px 16px 88px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      display: grid;
+      place-items: center;
+      color: #001318;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(34, 211, 238, 0.28);
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      line-height: 1.15;
+    }
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Buttons (fixed heights -> zero layout shift) */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 15px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--card-elev);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.16s, background 0.16s, opacity 0.16s;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: #00141a;
+      border-color: transparent;
+    }
+    .btn-primary:hover { background: var(--accent-strong); border-color: transparent; }
+    .btn-ghost { background: transparent; border-color: var(--border); }
+    .btn-danger { color: var(--err); border-color: rgba(239, 68, 68, 0.35); background: var(--err-soft); }
+    .btn-icon {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .btn-sm {
+      height: 34px;
+      padding: 0 11px;
+      font-size: 0.82rem;
+      border-radius: 10px;
+    }
+    .btn-icon-sm {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 10px;
+    }
+
+    .spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 42px;
+      border: 0;
+      border-radius: 13px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.16s, color 0.16s;
+    }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .tab-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    /* Cards & Layout */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .muted { color: var(--text-muted); font-size: 0.86rem; }
+
+    /* Pills & Badges */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(16, 185, 129, 0.25); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(245, 158, 11, 0.25); }
+    .pill-accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(34, 211, 238, 0.25); }
+    .pill-muted { background: var(--bg-subtle); color: var(--text-muted); border-color: var(--border); }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    /* Inputs */
+    label.field-lbl {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"],
+    input[type="password"],
+    input[type="url"],
+    select,
+    textarea {
+      width: 100%;
+      background: var(--bg-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      outline: none;
+      transition: border-color 0.16s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+    textarea.mono, input.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84rem;
+      direction: ltr;
+      text-align: left;
+    }
+
+    /* Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .stat-box {
+      background: var(--card-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+    .stat-val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--accent);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .stat-val.sm { font-size: 0.92rem; direction: ltr; text-align: right; }
+
+    /* Routing Chain Preview */
+    .chain-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px;
+      background: var(--bg-subtle);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+      margin-top: 10px;
+    }
+    .chain-node {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: var(--card);
+      border: 1px solid var(--border);
+      direction: ltr;
+    }
+    .chain-node.primary { border-color: var(--accent); background: var(--accent-soft); }
+    .chain-arrow { color: var(--text-muted); font-weight: 800; }
+
+    /* Fallback Row */
+    .fb-row {
+      display: grid;
+      grid-template-columns: 32px 155px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 10px;
+      background: var(--card-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 8px;
+    }
+    .fb-idx {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    .fb-controls { display: flex; gap: 5px; }
+
+    /* Provider Card */
+    .prov-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 12px;
+      transition: border-color 0.16s;
+    }
+    .prov-card.connected { border-color: rgba(34, 211, 238, 0.35); }
+    .keys-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0;
+    }
+    .key-chip {
+      font-family: ui-monospace, monospace;
+      font-size: 0.76rem;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      direction: ltr;
+    }
+    .prov-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .test-res {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      display: none;
+    }
+    .test-res.ok { display: block; background: var(--ok-soft); color: var(--ok); }
+    .test-res.err { display: block; background: var(--err-soft); color: var(--err); }
+
+    /* Chat */
+    .chat-box {
+      height: 390px;
+      overflow-y: auto;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .bubble {
+      max-width: 86%;
+      padding: 10px 14px;
+      border-radius: 16px;
+      font-size: 0.94rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .bubble.user {
+      align-self: flex-start;
+      background: var(--accent);
+      color: #00141a;
+      font-weight: 600;
+      border-bottom-right-radius: 4px;
+    }
+    .bubble.bot {
+      align-self: flex-end;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .bubble-meta {
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      direction: ltr;
+      text-align: left;
+    }
+    .chat-input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* Login Gate */
+    .login-wrap {
+      min-height: 82vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 410px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 24px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .login-logo {
+      width: 60px;
+      height: 60px;
+      margin: 0 auto 14px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      display: grid;
+      place-items: center;
+      color: #001318;
+      box-shadow: 0 10px 26px rgba(34, 211, 238, 0.32);
+    }
+
+    /* List items (memories / monitors / events) */
+    .list-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--card-elev);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--accent);
+      padding: 11px 18px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 999;
+      max-width: 92vw;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 680px) {
+      .tabs { gap: 4px; padding: 5px; }
+      .tab-btn { font-size: 0.8rem; gap: 4px; padding: 0 4px; }
+      .tab-btn span { display: inline; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .fb-row { grid-template-columns: 28px 1fr; }
+      .fb-controls { grid-column: 1 / -1; justify-content: flex-end; }
+    }
+  </style>
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="login-wrap hidden">
+    <div class="login-card">
+      <div class="login-logo">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <h1 style="margin:0 0 6px;font-size:1.35rem;font-weight:800;">لوحة تحكم إنكي (Enki)</h1>
+      <p class="muted" style="margin:0 0 20px;">سجّل الدخول لإدارة المزوّدين، النموذج الأساسي، وسلسلة الاحتياط التلقائي.</p>
+      <form id="loginForm" style="text-align:right;">
+        <label class="field-lbl" for="loginPwd">كلمة مرور اللوحة</label>
+        <input id="loginPwd" type="password" placeholder="أدخل كلمة المرور..." autocomplete="current-password" required />
+        <div id="loginErr" class="test-res err" style="margin-top:10px;"></div>
+        <button id="loginBtn" type="submit" class="btn btn-primary" style="width:100%;margin-top:14px;">دخول للوحة التحكم</button>
+      </form>
+      <p class="muted" style="margin:16px 0 0;font-size:0.8rem;">
+        تلميح: أرسل <code style="direction:ltr;display:inline-block;">/panel</code> لبوت إنكي في تيليغرام للحصول على رابط دخول مباشر بضغطة واحدة.
+      </p>
+    </div>
+  </div>
+
+  <!-- MAIN APP VIEW -->
+  <div id="appView" class="wrap hidden">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div style="min-width:0;">
+          <div class="brand-title">Enki Control Center</div>
+          <div class="brand-sub" id="topSub">جارٍ تحميل الحالة...</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-icon" id="refreshBtn" title="تحديث البيانات" aria-label="تحديث">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button class="btn btn-icon" id="themeBtn" title="الوضع الليلي / النهاري" aria-label="المظهر">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+        </button>
+        <button class="btn btn-icon" id="logoutBtn" title="تسجيل الخروج" aria-label="خروج">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="routing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+        <span>التوجيه</span>
+      </button>
+      <button class="tab-btn" data-tab="providers">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+        <span>المزوّدون</span>
+      </button>
+      <button class="tab-btn" data-tab="chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>تجربة</span>
+      </button>
+      <button class="tab-btn" data-tab="status">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>الحالة</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: ROUTING (PRIMARY + FALLBACKS) -->
+    <section id="tab-routing">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="pill pill-accent">1</span>
+            <span>النموذج الأساسي (Primary Model)</span>
+          </div>
+          <span class="pill pill-ok" id="activeRoutesPill">0 مسار فعّال</span>
+        </div>
+        <p class="muted" style="margin-top:0;">يبدأ إنكي دائماً بهذا النموذج، وإذا انتهت حصته أو حصل ضغط يتحول تلقائياً لقائمة الاحتياط دون توقف.</p>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-lbl" for="primaryProvider">المزوّد الأساسي</label>
+            <select id="primaryProvider"></select>
+          </div>
+          <div>
+            <label class="field-lbl" for="primaryModelSelect">النموذج الأساسي (أو اكتب اسمه يدوياً)</label>
+            <select id="primaryModelSelect" style="margin-bottom:8px;"></select>
+            <input id="primaryModelCustom" type="text" class="mono" placeholder="اسم نموذج مخصص اختياري (مثلاً gemini-3.5-flash)" />
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <label class="field-lbl" for="thinkingLevel">مستوى التفكير للنماذج الداعمة</label>
+          <select id="thinkingLevel" style="max-width:260px;">
+            <option value="LOW">LOW — سريع ومباشر (موصى به)</option>
+            <option value="MEDIUM">MEDIUM — متوازن</option>
+            <option value="HIGH">HIGH — تحليل عميق</option>
+          </select>
+        </div>
+
+        <div style="margin-top:14px;">
+          <div class="muted" style="font-weight:700;">مسار التنفيذ الحيّ حالياً (تلقائي عند الضغط أو 429):</div>
+          <div id="effectiveChainPreview" class="chain-strip"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="pill pill-accent">2</span>
+            <span>سلسلة النماذج الاحتياطية (Fallback Chain)</span>
+          </div>
+          <button class="btn btn-sm" id="addFallbackBtn" type="button">+ إضافة احتياطي</button>
+        </div>
+        <p class="muted" style="margin-top:0;">رتّب النماذج الاحتياطية حسب الأولوية. يمكنك الدمج بين Gemini و Groq و OpenRouter و Cerebras.</p>
+
+        <div id="fallbacksList"></div>
+
+        <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+          <button class="btn btn-primary" id="saveRoutingBtn" type="button">حفظ التوجيه وتفعيل فوري</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROVIDERS -->
+    <section id="tab-providers" class="hidden">
+      <div class="card" style="padding:14px 18px;">
+        <div style="font-weight:800;margin-bottom:4px;">ربط مزوّدي الذكاء الاصطناعي وتدوير المفاتيح</div>
+        <div class="muted">يمكنك لصق <b>أكثر من مفتاح API</b> (مفتاح في كل سطر) لأي مزوّد لرفع السقف المجاني وتدوير المفاتيح تلقائياً. المفاتيح تُحفظ محلياً في قاعدة بيانات البوت ولا تُعرض كاملة أبداً.</div>
+      </div>
+      <div id="providersContainer"></div>
+    </section>
+
+    <!-- TAB 3: LIVE TEST CHAT -->
+    <section id="tab-chat" class="hidden">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">اختبار إنكي مباشرة من المتصفح</div>
+          <span class="pill pill-accent" id="chatPrimaryBadge">...</span>
+        </div>
+        <div id="chatBox" class="chat-box">
+          <div class="bubble bot">
+            أهلاً! جرّب إرسال رسالة هنا للتأكد من عمل النموذج الأساسي والاحتياطي مباشرة قبل استخدام تيليغرام.
+          </div>
+        </div>
+        <form id="chatForm" class="chat-input-row">
+          <input id="chatInput" type="text" placeholder="اكتب رسالة لتجربة إنكي..." autocomplete="off" />
+          <button id="chatSendBtn" type="submit" class="btn btn-primary">إرسال</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 4: STATUS, 24/7 & MEMORY -->
+    <section id="tab-status" class="hidden">
+      <div class="grid-3" style="margin-bottom:14px;">
+        <div class="stat-box">
+          <div class="muted">إجمالي الطلبات</div>
+          <div class="stat-val" id="statTotal">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="muted">التحويل للاحتياطي</div>
+          <div class="stat-val" id="statFallbacks">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="muted">آخر نموذج استجاب</div>
+          <div class="stat-val sm" id="statLastModel">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">رابط إبقاء البوت شغالاً 24/7 (Health Ping)</div>
+          <button class="btn btn-sm" id="copyHealthBtn" type="button">نسخ الرابط</button>
+        </div>
+        <p class="muted" style="margin-top:0;">ضع هذا الرابط في موقع <b>cron-job.org</b> المجاني كل 30 دقيقة لمنع الاستضافة المجانية (Hugging Face Spaces / Render) من النوم:</p>
+        <input id="healthUrlInput" type="text" class="mono" readonly />
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">آخر سجل التوجيه والأخطاء</div>
+        </div>
+        <div id="eventsList"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">الذكريات الدائمة (<span id="memCount">0</span>)</div>
+          </div>
+          <div id="memoriesList"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">المراقبات والتذكيرات النشطة (<span id="monCount">0</span>)</div>
+          </div>
+          <div id="monitorsList"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">حماية لوحة التحكم</div>
+        </div>
+        <div id="pwdEnvNotice" class="muted hidden">كلمة المرور تُدار حالياً عبر متغير البيئة <code class="mono">PANEL_PASSWORD</code> في إعدادات الاستضافة.</div>
+        <form id="pwdForm" class="grid-2" style="align-items:end;">
+          <div>
+            <label class="field-lbl" for="newPwdInput">تغيير كلمة مرور اللوحة</label>
+            <input id="newPwdInput" type="password" placeholder="كلمة مرور جديدة (4 أحرف فأكثر)" minlength="4" />
+          </div>
+          <div>
+            <button id="savePwdBtn" type="submit" class="btn btn-primary" style="width:100%;">تحديث كلمة المرور</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STATE = {
+      providers: {},
+      routing: { primary: { provider: 'gemini', model: 'gemini-3.5-flash' }, fallbacks: [], thinking_level: 'LOW' },
+      effective_chain: [],
+      telemetry: {},
+      memories: [],
+      monitors: [],
+      panel_info: {},
+      draftFallbacks: [],
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg, duration = 2800) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), duration);
+    }
+
+    function setLoading(btn, loading, label) {
+      if (!btn) return;
+      if (loading) {
+        btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner"></span><span>${label || '...'}</span>`;
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+      }
+    }
+
+    function escHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: 'استجابة غير متوقعة' }));
+      if (res.status === 401 && path !== '/api/login') {
+        showLogin();
+        throw new Error('unauthorized');
+      }
+      return { status: res.status, data };
+    }
+
+    // --- Theme ---
+    function initTheme() {
+      const saved = localStorage.getItem('enki_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', saved);
+    }
+    $('themeBtn').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('enki_theme', next);
+    });
+
+    // --- Views ---
+    function showLogin() {
+      $('appView').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+      setTimeout(() => $('loginPwd').focus(), 80);
+    }
+    function showApp() {
+      $('loginView').classList.add('hidden');
+      $('appView').classList.remove('hidden');
+    }
+
+    // --- Tabs ---
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        ['routing', 'providers', 'chat', 'status'].forEach((t) => {
+          $('tab-' + t).classList.toggle('hidden', t !== tab);
+        });
+      });
+    });
+
+    // --- Login / Logout ---
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('loginBtn');
+      const errBox = $('loginErr');
+      errBox.style.display = 'none';
+      setLoading(btn, true, 'جاري الدخول...');
+      try {
+        const { status, data } = await api('/api/login', {
+          method: 'POST',
+          body: JSON.stringify({ password: $('loginPwd').value }),
+        });
+        if (status === 200 && data.ok) {
+          $('loginPwd').value = '';
+          showApp();
+          await loadState();
+        } else {
+          errBox.textContent = data.error || 'كلمة المرور غير صحيحة';
+          errBox.style.display = 'block';
+        }
+      } finally {
+        setLoading(btn, false);
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', async () => {
+      await api('/api/logout', { method: 'POST', body: '{}' });
+      showLogin();
+    });
+
+    $('refreshBtn').addEventListener('click', async () => {
+      await loadState();
+      showToast('تم تحديث الحالة والبيانات ✓');
+    });
+
+    // --- Load Full State ---
+    async function loadState() {
+      const { status, data } = await api('/api/state');
+      if (status !== 200 || !data.ok) return;
+      STATE.providers = data.providers || {};
+      STATE.routing = data.routing || STATE.routing;
+      STATE.effective_chain = data.effective_chain || [];
+      STATE.telemetry = data.telemetry || {};
+      STATE.memories = data.memories || [];
+      STATE.monitors = data.monitors || [];
+      STATE.panel_info = data.panel_info || {};
+      STATE.draftFallbacks = JSON.parse(JSON.stringify(STATE.routing.fallbacks || []));
+
+      renderHeader();
+      renderRouting();
+      renderProviders();
+      renderStatus();
+    }
+
+    function renderHeader() {
+      const p = STATE.routing.primary;
+      const connectedCount = Object.values(STATE.providers).filter((x) => x.connected).length;
+      $('topSub').textContent = `الأساسي: ${p.provider}/${p.model} • ${connectedCount} مزوّد متصل`;
+      $('chatPrimaryBadge').textContent = `${p.provider}/${p.model}`;
+      const activeCnt = STATE.effective_chain.length;
+      const pill = $('activeRoutesPill');
+      pill.textContent = activeCnt > 0 ? `${activeCnt} مسار جاهز` : 'لا يوجد مزوّد مربوط بعد';
+      pill.className = 'pill ' + (activeCnt > 0 ? 'pill-ok' : 'pill-warn');
+    }
+
+    // --- Routing Tab ---
+    function getProviderOptionsHtml(selectedPid) {
+      return Object.values(STATE.providers)
+        .map((p) => {
+          const badge = p.connected ? '✓' : '○';
+          return `<option value="${escHtml(p.id)}" ${p.id === selectedPid ? 'selected' : ''}>${badge} ${escHtml(p.name)} (${p.keys_count})</option>`;
+        })
+        .join('');
+    }
+
+    function getModelOptionsHtml(pid, selectedModel) {
+      const prov = STATE.providers[pid];
+      const models = (prov && prov.models && prov.models.length ? prov.models : (prov?.default_models || [])).slice();
+      if (selectedModel && !models.includes(selectedModel)) {
+        models.unshift(selectedModel);
+      }
+      return models.map((m) => `<option value="${escHtml(m)}" ${m === selectedModel ? 'selected' : ''}>${escHtml(m)}</option>`).join('');
+    }
+
+    function renderRouting() {
+      const p = STATE.routing.primary;
+      $('primaryProvider').innerHTML = getProviderOptionsHtml(p.provider);
+      $('primaryModelSelect').innerHTML = getModelOptionsHtml(p.provider, p.model);
+      $('primaryModelCustom').value = '';
+      $('thinkingLevel').value = STATE.routing.thinking_level || 'LOW';
+      renderFallbacksList();
+      renderEffectivePreview();
+    }
+
+    $('primaryProvider').addEventListener('change', () => {
+      const pid = $('primaryProvider').value;
+      const prov = STATE.providers[pid];
+      const firstModel = (prov?.models?.[0] || prov?.default_models?.[0] || '');
+      $('primaryModelSelect').innerHTML = getModelOptionsHtml(pid, firstModel);
+      $('primaryModelCustom').value = '';
+    });
+
+    function renderFallbacksList() {
+      const box = $('fallbacksList');
+      if (!STATE.draftFallbacks.length) {
+        box.innerHTML = `<div class="muted" style="padding:10px 0;">لا توجد نماذج احتياطية مضافة. اضغط «+ إضافة احتياطي» لإضافة خط أمان تلقائي.</div>`;
+        return;
+      }
+      box.innerHTML = STATE.draftFallbacks
+        .map((fb, idx) => {
+          const prov = STATE.providers[fb.provider];
+          const models = (prov?.models || prov?.default_models || []).slice();
+          if (fb.model && !models.includes(fb.model)) models.unshift(fb.model);
+          return `
+            <div class="fb-row" data-idx="${idx}">
+              <div class="fb-idx">${idx + 1}</div>
+              <select class="fb-prov" data-idx="${idx}">${getProviderOptionsHtml(fb.provider)}</select>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <select class="fb-mod" data-idx="${idx}" style="flex:1;min-width:170px;">
+                  ${models.map((m) => `<option value="${escHtml(m)}" ${m === fb.model ? 'selected' : ''}>${escHtml(m)}</option>`).join('')}
+                </select>
+                <input type="text" class="mono fb-custom" data-idx="${idx}" value="${escHtml(fb.model)}" placeholder="model id" style="flex:1;min-width:150px;" />
+              </div>
+              <div class="fb-controls">
+                <button type="button" class="btn btn-icon-sm fb-up" data-idx="${idx}" title="أعلى" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="btn btn-icon-sm fb-down" data-idx="${idx}" title="أسفل" ${idx === STATE.draftFallbacks.length - 1 ? 'disabled' : ''}>↓</button>
+                <button type="button" class="btn btn-icon-sm btn-danger fb-del" data-idx="${idx}" title="حذف">×</button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      box.querySelectorAll('.fb-prov').forEach((sel) => {
+        sel.addEventListener('change', () => {
+          const i = Number(sel.dataset.idx);
+          const pid = sel.value;
+          const prov = STATE.providers[pid];
+          STATE.draftFallbacks[i] = { provider: pid, model: prov?.models?.[0] || prov?.default_models?.[0] || '' };
+          renderFallbacksList();
+        });
+      });
+      box.querySelectorAll('.fb-mod').forEach((sel) => {
+        sel.addEventListener('change', () => {
+          const i = Number(sel.dataset.idx);
+          STATE.draftFallbacks[i].model = sel.value;
+          const inp = box.querySelector(`.fb-custom[data-idx="${i}"]`);
+          if (inp) inp.value = sel.value;
+        });
+      });
+      box.querySelectorAll('.fb-custom').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const i = Number(inp.dataset.idx);
+          STATE.draftFallbacks[i].model = inp.value.trim();
+        });
+      });
+      box.querySelectorAll('.fb-up').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.idx);
+          if (i <= 0) return;
+          [STATE.draftFallbacks[i - 1], STATE.draftFallbacks[i]] = [STATE.draftFallbacks[i], STATE.draftFallbacks[i - 1]];
+          renderFallbacksList();
+        });
+      });
+      box.querySelectorAll('.fb-down').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.idx);
+          if (i >= STATE.draftFallbacks.length - 1) return;
+          [STATE.draftFallbacks[i + 1], STATE.draftFallbacks[i]] = [STATE.draftFallbacks[i], STATE.draftFallbacks[i + 1]];
+          renderFallbacksList();
+        });
+      });
+      box.querySelectorAll('.fb-del').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.idx);
+          STATE.draftFallbacks.splice(i, 1);
+          renderFallbacksList();
+        });
+      });
+    }
+
+    $('addFallbackBtn').addEventListener('click', () => {
+      const provIds = Object.keys(STATE.providers);
+      const connected = provIds.find((id) => STATE.providers[id].connected && id !== $('primaryProvider').value) || provIds[0] || 'groq';
+      const prov = STATE.providers[connected];
+      STATE.draftFallbacks.push({
+        provider: connected,
+        model: prov?.models?.[0] || prov?.default_models?.[0] || 'openai/gpt-oss-120b',
+      });
+      renderFallbacksList();
+    });
+
+    function renderEffectivePreview() {
+      const el = $('effectiveChainPreview');
+      if (!STATE.effective_chain.length) {
+        el.innerHTML = `<span class="pill pill-warn">لم يتم ربط أي مفتاح API بعد — انتقل لتبويب «المزوّدون» لإضافة مفتاحك الأول</span>`;
+        return;
+      }
+      el.innerHTML = STATE.effective_chain
+        .map((c, idx) => {
+          const arrow = idx > 0 ? `<span class="chain-arrow">←</span>` : '';
+          return `${arrow}<span class="chain-node ${idx === 0 ? 'primary' : ''}"><span class="dot" style="color:var(--ok);"></span>${escHtml(c.provider)} / ${escHtml(c.model)}</span>`;
+        })
+        .join('');
+    }
+
+    $('saveRoutingBtn').addEventListener('click', async () => {
+      const btn = $('saveRoutingBtn');
+      const primaryProv = $('primaryProvider').value;
+      const customMod = $('primaryModelCustom').value.trim();
+      const primaryMod = customMod || $('primaryModelSelect').value;
+      const fallbacks = STATE.draftFallbacks.filter((f) => f.provider && f.model);
+      setLoading(btn, true, 'جاري الحفظ...');
+      try {
+        const { status, data } = await api('/api/routing', {
+          method: 'POST',
+          body: JSON.stringify({
+            primary: { provider: primaryProv, model: primaryMod },
+            fallbacks,
+            thinking_level: $('thinkingLevel').value,
+          }),
+        });
+        if (status === 200 && data.ok) {
+          STATE.routing = data.routing;
+          STATE.effective_chain = data.effective_chain;
+          STATE.draftFallbacks = JSON.parse(JSON.stringify(data.routing.fallbacks || []));
+          renderHeader();
+          renderEffectivePreview();
+          showToast(data.message || 'تم حفظ التوجيه ✓');
+        } else {
+          showToast(data.error || 'تعذر الحفظ');
+        }
+      } finally {
+        setLoading(btn, false);
+      }
+    });
+
+    // --- Providers Tab ---
+    function renderProviders() {
+      const container = $('providersContainer');
+      container.innerHTML = Object.values(STATE.providers)
+        .map((p) => {
+          const statusPill = p.connected
+            ? `<span class="pill pill-ok"><span class="dot"></span>متصل • ${p.keys_count} مفتاح</span>`
+            : `<span class="pill pill-muted">غير مربوط</span>`;
+          const freeBadge = p.free_tier ? `<span class="pill pill-accent">مجاني</span>` : '';
+          const chips = (p.masked_keys || []).map((k) => `<span class="key-chip">${escHtml(k)}</span>`).join('');
+          const customUrlHtml = p.supports_custom_url
+            ? `
+              <div style="margin-top:10px;">
+                <label class="field-lbl">رابط الـ Base URL (يمكنك تغييره لـ DeepSeek أو xAI أو Ollama)</label>
+                <input type="url" class="mono prov-url" data-pid="${p.id}" value="${escHtml(p.base_url)}" />
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                  <button type="button" class="btn btn-sm preset-url" data-pid="${p.id}" data-url="https://api.openai.com/v1">OpenAI</button>
+                  <button type="button" class="btn btn-sm preset-url" data-pid="${p.id}" data-url="https://api.deepseek.com/v1">DeepSeek</button>
+                  <button type="button" class="btn btn-sm preset-url" data-pid="${p.id}" data-url="https://api.x.ai/v1">xAI Grok</button>
+                </div>
+              </div>`
+            : '';
+
+          return `
+            <div class="prov-card ${p.connected ? 'connected' : ''}" id="pcard-${p.id}">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">${escHtml(p.name_ar)} ${freeBadge}</div>
+                  <div class="muted">${escHtml(p.description_ar)}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  ${statusPill}
+                  <a href="${escHtml(p.key_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-ghost">احصل على المفتاح ↗</a>
+                </div>
+              </div>
+
+              ${chips ? `<div class="keys-chips">${chips}</div>` : ''}
+
+              <label class="field-lbl">مفاتيح API (مفتاح واحد في كل سطر — اتركه فارغاً للإبقاء على المفاتيح الحالية، أو الصق مفاتيح جديدة لاستبدالها)</label>
+              <textarea rows="2" class="mono prov-keys" data-pid="${p.id}" placeholder="الصق مفتاح API هنا (أو عدة مفاتيح، كل مفتاح بسطر)..."></textarea>
+
+              ${customUrlHtml}
+
+              <div class="prov-actions">
+                <button type="button" class="btn btn-primary btn-sm prov-save" data-pid="${p.id}">حفظ وتفعيل</button>
+                <button type="button" class="btn btn-sm prov-test" data-pid="${p.id}">اختبار الاتصال</button>
+                <button type="button" class="btn btn-sm prov-models" data-pid="${p.id}">جلب النماذج الحية</button>
+                ${p.keys_count > 0 ? `<button type="button" class="btn btn-sm btn-danger prov-clear" data-pid="${p.id}">مسح المفاتيح</button>` : ''}
+              </div>
+              <div class="test-res" id="ptest-${p.id}"></div>
+            </div>
+          `;
+        })
+        .join('');
+
+      container.querySelectorAll('.preset-url').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const inp = container.querySelector(`.prov-url[data-pid="${btn.dataset.pid}"]`);
+          if (inp) inp.value = btn.dataset.url;
+        });
+      });
+
+      container.querySelectorAll('.prov-save').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pid = btn.dataset.pid;
+          const keysTxt = container.querySelector(`.prov-keys[data-pid="${pid}"]`).value.trim();
+          const urlInp = container.querySelector(`.prov-url[data-pid="${pid}"]`);
+          const baseUrl = urlInp ? urlInp.value.trim() : undefined;
+          setLoading(btn, true, 'حفظ...');
+          try {
+            const { status, data } = await api('/api/providers', {
+              method: 'POST',
+              body: JSON.stringify({
+                provider_id: pid,
+                api_keys: keysTxt,
+                base_url: baseUrl,
+                enabled: true,
+                keep_existing_if_empty: !keysTxt,
+              }),
+            });
+            if (status === 200 && data.ok) {
+              showToast(data.message || 'تم الحفظ ✓');
+              await loadState();
+            } else {
+              showToast(data.error || 'تعذر الحفظ');
+            }
+          } finally {
+            setLoading(btn, false);
+          }
+        });
+      });
+
+      container.querySelectorAll('.prov-clear').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pid = btn.dataset.pid;
+          if (!confirm(`هل تريد مسح جميع مفاتيح ${pid}؟`)) return;
+          setLoading(btn, true, 'مسح...');
+          try {
+            await api('/api/providers', {
+              method: 'POST',
+              body: JSON.stringify({ provider_id: pid, api_keys: '', keep_existing_if_empty: false }),
+            });
+            showToast('تم مسح المفاتيح');
+            await loadState();
+          } finally {
+            setLoading(btn, false);
+          }
+        });
+      });
+
+      container.querySelectorAll('.prov-test').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pid = btn.dataset.pid;
+          const keysTxt = container.querySelector(`.prov-keys[data-pid="${pid}"]`).value.trim();
+          const urlInp = container.querySelector(`.prov-url[data-pid="${pid}"]`);
+          const resBox = $('ptest-' + pid);
+          resBox.className = 'test-res';
+          setLoading(btn, true, 'فحص...');
+          try {
+            const { data } = await api('/api/providers/test', {
+              method: 'POST',
+              body: JSON.stringify({
+                provider_id: pid,
+                api_keys: keysTxt,
+                base_url: urlInp ? urlInp.value.trim() : '',
+              }),
+            });
+            resBox.textContent = data.message || (data.ok ? 'نجح الاتصال' : 'فشل الاتصال');
+            resBox.className = 'test-res ' + (data.ok ? 'ok' : 'err');
+            if (data.ok && data.models) {
+              STATE.providers[pid].models = data.models;
+              renderRouting();
+            }
+          } finally {
+            setLoading(btn, false);
+          }
+        });
+      });
+
+      container.querySelectorAll('.prov-models').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pid = btn.dataset.pid;
+          const keysTxt = container.querySelector(`.prov-keys[data-pid="${pid}"]`).value.trim();
+          const urlInp = container.querySelector(`.prov-url[data-pid="${pid}"]`);
+          const resBox = $('ptest-' + pid);
+          setLoading(btn, true, 'جلب...');
+          try {
+            const { data } = await api('/api/providers/models', {
+              method: 'POST',
+              body: JSON.stringify({
+                provider_id: pid,
+                api_keys: keysTxt,
+                base_url: urlInp ? urlInp.value.trim() : '',
+              }),
+            });
+            resBox.textContent = data.message || 'تم التحديث';
+            resBox.className = 'test-res ' + (data.ok ? 'ok' : 'err');
+            if (data.models) {
+              STATE.providers[pid].models = data.models;
+              renderRouting();
+            }
+          } finally {
+            setLoading(btn, false);
+          }
+        });
+      });
+    }
+
+    // --- Live Chat Tab ---
+    $('chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inp = $('chatInput');
+      const msg = inp.value.trim();
+      if (!msg) return;
+      inp.value = '';
+      appendBubble('user', msg);
+      const btn = $('chatSendBtn');
+      setLoading(btn, true, 'يفكّر...');
+      try {
+        const { status, data } = await api('/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({ message: msg }),
+        });
+        if (status === 200 && data.ok) {
+          appendBubble('bot', data.reply, `⚡ ${data.model}`);
+          await loadState();
+        } else {
+          appendBubble('bot', `⚠️ ${data.error || 'حدث خطأ'}`);
+        }
+      } catch (err) {
+        appendBubble('bot', `⚠️ تعذر الاتصال: ${err.message}`);
+      } finally {
+        setLoading(btn, false);
+      }
+    });
+
+    function appendBubble(role, text, meta = '') {
+      const box = $('chatBox');
+      const div = document.createElement('div');
+      div.className = 'bubble ' + role;
+      div.textContent = text;
+      if (meta) {
+        const m = document.createElement('div');
+        m.className = 'bubble-meta';
+        m.textContent = meta;
+        div.appendChild(m);
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // --- Status Tab ---
+    function renderStatus() {
+      const t = STATE.telemetry || {};
+      $('statTotal').textContent = t.total_requests || 0;
+      $('statFallbacks').textContent = t.fallback_switches || 0;
+      $('statLastModel').textContent = t.last_used_model ? `${t.last_used_provider}/${t.last_used_model}` : '—';
+
+      const healthUrl = STATE.panel_info?.health_url || `${location.origin}/health`;
+      $('healthUrlInput').value = healthUrl;
+
+      const events = t.recent_events || [];
+      $('eventsList').innerHTML = events.length
+        ? events
+            .map(
+              (ev) => `<div class="list-item"><div style="font-size:0.88rem;">${escHtml(ev.text)}</div><span class="muted" style="font-size:0.75rem;direction:ltr;">${escHtml((ev.at || '').slice(11, 19))}</span></div>`
+            )
+            .join('')
+        : `<div class="muted">لا توجد أحداث مسجلة بعد.</div>`;
+
+      $('memCount').textContent = STATE.memories.length;
+      $('memoriesList').innerHTML = STATE.memories.length
+        ? STATE.memories
+            .map(
+              (m) => `
+              <div class="list-item">
+                <div>
+                  <div style="font-weight:700;font-size:0.9rem;">${escHtml(m.key)} <span class="pill pill-muted">${escHtml(m.category)}</span></div>
+                  <div class="muted">${escHtml(m.value)}</div>
+                </div>
+                <button type="button" class="btn btn-icon-sm btn-danger del-mem" data-key="${escHtml(m.key)}" title="حذف">×</button>
+              </div>`
+            )
+            .join('')
+        : `<div class="muted">الذاكرة الدائمة فارغة حالياً.</div>`;
+
+      $('monCount').textContent = STATE.monitors.length;
+      $('monitorsList').innerHTML = STATE.monitors.length
+        ? STATE.monitors
+            .map(
+              (m) => `
+              <div class="list-item">
+                <div>
+                  <div style="font-weight:700;font-size:0.9rem;">#${m.id} ${escHtml(m.name)} <span class="pill pill-accent">${escHtml(m.kind)}</span></div>
+                  <div class="muted">القادم: ${escHtml(m.next_run_at)}</div>
+                </div>
+                <button type="button" class="btn btn-icon-sm btn-danger del-mon" data-id="${m.id}" title="إلغاء">×</button>
+              </div>`
+            )
+            .join('')
+        : `<div class="muted">لا توجد مراقبات أو تذكيرات نشطة.</div>`;
+
+      document.querySelectorAll('.del-mem').forEach((b) => {
+        b.addEventListener('click', async () => {
+          await api('/api/memories?key=' + encodeURIComponent(b.dataset.key), { method: 'DELETE' });
+          showToast('تم حذف الذاكرة');
+          await loadState();
+        });
+      });
+      document.querySelectorAll('.del-mon').forEach((b) => {
+        b.addEventListener('click', async () => {
+          await api('/api/monitors?id=' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+          showToast('تم إلغاء المراقبة');
+          await loadState();
+        });
+      });
+
+      const fromEnv = Boolean(STATE.panel_info?.password_from_env);
+      $('pwdEnvNotice').classList.toggle('hidden', !fromEnv);
+      $('pwdForm').classList.toggle('hidden', fromEnv);
+    }
+
+    $('copyHealthBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText($('healthUrlInput').value);
+        showToast('تم نسخ رابط /health ✓');
+      } catch {
+        $('healthUrlInput').select();
+        document.execCommand('copy');
+        showToast('تم النسخ ✓');
+      }
+    });
+
+    $('pwdForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('savePwdBtn');
+      const val = $('newPwdInput').value.trim();
+      if (val.length < 4) return;
+      setLoading(btn, true, 'حفظ...');
+      try {
+        const { status, data } = await api('/api/password', {
+          method: 'POST',
+          body: JSON.stringify({ new_password: val }),
+        });
+        if (status === 200 && data.ok) {
+          $('newPwdInput').value = '';
+          showToast(data.message);
+        } else {
+          showToast(data.error || 'تعذر التحديث');
+        }
+      } finally {
+        setLoading(btn, false);
+      }
+    });
+
+    // --- Boot ---
+    (async function boot() {
+      initTheme();
+      const { data } = await api('/api/me');
+      if (data && data.authenticated) {
+        showApp();
+        await loadState();
+      } else {
+        showLogin();
+      }
+    })();
+  </script>
+</body>
+</html>

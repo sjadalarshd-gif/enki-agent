@@ -1,18 +1,22 @@
 import asyncio
+import base64
 import json
+import logging
 import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 from zoneinfo import ZoneInfo
 
+import httpx
 from google import genai
 from google.genai import types
 
 from browser_engine import browser_engine
-from config import GEMINI_MODELS, TIMEZONE, WORKSPACE_DIR, get_preferred_model, get_thinking_level
+from config import TIMEZONE, WORKSPACE_DIR
 from gmail_calendar import check_gmail_or_calendar_ready
 from memory_db import db
+from provider_store import PROVIDER_CATALOG, provider_store
 from tools_core import (
     _safe_workspace_path,
     add_recurring_task,
@@ -27,6 +31,7 @@ from tools_core import (
     write_workspace_file,
 )
 
+logger = logging.getLogger("enki.brain")
 TZ = ZoneInfo(TIMEZONE)
 
 ProgressCallback = Callable[[str], Awaitable[None]]
@@ -319,74 +324,384 @@ TOOL_DECLARATIONS = [
 ]
 
 
+def _schema_to_json(schema: types.Schema | None) -> dict[str, Any]:
+    if schema is None:
+        return {"type": "object", "properties": {}}
+    raw_type = str(schema.type).split(".")[-1].lower() if schema.type else "string"
+    out: dict[str, Any] = {"type": raw_type}
+    if schema.description:
+        out["description"] = schema.description
+    if raw_type == "object":
+        props: dict[str, Any] = {}
+        for k, v in (schema.properties or {}).items():
+            props[k] = _schema_to_json(v)
+        out["properties"] = props
+        if schema.required:
+            out["required"] = list(schema.required)
+    elif raw_type == "array" and getattr(schema, "items", None):
+        out["items"] = _schema_to_json(schema.items)
+    return out
+
+
+def _build_openai_tools() -> list[dict[str, Any]]:
+    tools: list[dict[str, Any]] = []
+    for decl in TOOL_DECLARATIONS:
+        tools.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": decl.name,
+                    "description": decl.description or "",
+                    "parameters": _schema_to_json(decl.parameters),
+                },
+            }
+        )
+    return tools
+
+
+OPENAI_TOOLS = _build_openai_tools()
+
+_RETRYABLE_HINTS = (
+    "429",
+    "quota",
+    "resource_exhausted",
+    "rate_limit",
+    "rate limit",
+    "503",
+    "504",
+    "502",
+    "500",
+    "deadline",
+    "timeout",
+    "timed out",
+    "overloaded",
+    "not found",
+    "404",
+    "401",
+    "403",
+    "invalid_api_key",
+    "api key not valid",
+    "insufficient",
+    "credit",
+    "decommissioned",
+    "connection",
+)
+
+
+def _is_retryable_error(exc: Exception) -> bool:
+    s = str(exc).lower()
+    return any(h in s for h in _RETRYABLE_HINTS)
+
+
 class EnkiBrain:
     def __init__(self) -> None:
-        self._clients: dict[str, genai.Client] = {}
+        self._gemini_clients: dict[str, genai.Client] = {}
 
-    def _get_api_keys(self) -> list[str]:
-        raw = os.environ.get("GEMINI_API_KEYS", "").strip() or os.environ.get("GEMINI_API_KEY", "").strip()
-        keys = [k.strip() for k in raw.split(",") if k.strip()]
-        if not keys:
-            raise RuntimeError("GEMINI_API_KEY غير مضبوط بعد!")
-        return keys
-
-    def _get_client(self, api_key: str) -> genai.Client:
-        if api_key not in self._clients:
-            self._clients[api_key] = genai.Client(
+    def _get_gemini_client(self, api_key: str) -> genai.Client:
+        if api_key not in self._gemini_clients:
+            self._gemini_clients[api_key] = genai.Client(
                 api_key=api_key,
                 http_options=types.HttpOptions(timeout=55000),
             )
-        return self._clients[api_key]
+        return self._gemini_clients[api_key]
 
     def reset_client(self) -> None:
-        self._clients.clear()
+        self._gemini_clients.clear()
 
-    def _ordered_models(self) -> list[str]:
-        pref = get_preferred_model()
-        if pref == "auto" or pref not in GEMINI_MODELS:
-            return list(GEMINI_MODELS)
-        return [pref] + [m for m in GEMINI_MODELS if m != pref]
+    async def _transcribe_audio_via_groq(self, raw_bytes: bytes, mime_type: str) -> str | None:
+        """If audio is sent while using a non-Gemini model, transcribe it cleanly with Groq Whisper."""
+        keys = provider_store.get_ordered_keys_for_provider("groq")
+        if not keys:
+            return None
+        ext = "ogg" if "ogg" in mime_type else ("mp3" if "mpeg" in mime_type else "wav")
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            for key in keys:
+                try:
+                    resp = await client.post(
+                        "https://api.groq.com/openai/v1/audio/transcriptions",
+                        headers={"Authorization": f"Bearer {key}"},
+                        data={"model": "whisper-large-v3-turbo"},
+                        files={"file": (f"voice.{ext}", raw_bytes, mime_type)},
+                    )
+                    if resp.status_code == 200:
+                        txt = (resp.json().get("text") or "").strip()
+                        if txt:
+                            return txt
+                except Exception:
+                    continue
+        return None
 
-    async def _call_model_with_fallback(
+    async def _call_gemini_once(
         self,
+        model_name: str,
         contents: list[types.Content],
         system_prompt: str,
         use_tools: bool = True,
     ):
-        api_keys = self._get_api_keys()
-        think_level = get_thinking_level()
-        last_err = None
-        for model_name in self._ordered_models():
-            config_kwargs: dict[str, Any] = {
-                "system_instruction": system_prompt,
-                "temperature": 0.4,
-            }
-            if use_tools:
-                config_kwargs["tools"] = [types.Tool(function_declarations=TOOL_DECLARATIONS)]
-            if model_name.startswith("gemini-4-"):
+        api_keys = provider_store.get_ordered_keys_for_provider("gemini")
+        if not api_keys:
+            raise RuntimeError("لا يوجد مفتاح API لمزوّد Gemini.")
+        think_level = provider_store.get_routing().get("thinking_level", "LOW")
+        config_kwargs: dict[str, Any] = {
+            "system_instruction": system_prompt,
+            "temperature": 0.4,
+        }
+        if use_tools:
+            config_kwargs["tools"] = [types.Tool(function_declarations=TOOL_DECLARATIONS)]
+        if model_name.startswith("gemini-4-") or "thinking" in model_name:
+            try:
                 config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=think_level)
+            except Exception:
+                pass
 
-            cfg = types.GenerateContentConfig(**config_kwargs)
+        cfg = types.GenerateContentConfig(**config_kwargs)
+        last_err: Exception | None = None
+        for api_key in api_keys:
+            client = self._get_gemini_client(api_key)
+            try:
+                return await asyncio.to_thread(
+                    client.models.generate_content,
+                    model=model_name,
+                    contents=contents,
+                    config=cfg,
+                )
+            except Exception as exc:
+                last_err = exc
+                err_s = str(exc).lower()
+                if any(k in err_s for k in ("429", "quota", "resource_exhausted", "401", "403")):
+                    provider_store.mark_key_cooldown("gemini", api_key, seconds=60)
+                if _is_retryable_error(exc):
+                    continue
+                raise
+        raise RuntimeError(f"Gemini ({model_name}): {last_err}")
+
+    async def _call_openai_compat_once(
+        self,
+        provider_id: str,
+        model_name: str,
+        messages: list[dict[str, Any]],
+        use_tools: bool = True,
+    ) -> dict[str, Any]:
+        api_keys = provider_store.get_ordered_keys_for_provider(provider_id)
+        if not api_keys:
+            raise RuntimeError(f"لا يوجد مفتاح API لمزوّد {provider_id}.")
+        base_url = provider_store.get_provider_base_url(provider_id)
+        endpoint = f"{base_url}/chat/completions"
+
+        payload: dict[str, Any] = {
+            "model": model_name,
+            "messages": messages,
+            "temperature": 0.4,
+        }
+        if use_tools:
+            payload["tools"] = OPENAI_TOOLS
+            payload["tool_choice"] = "auto"
+
+        last_err: Exception | None = None
+        async with httpx.AsyncClient(timeout=65.0) as client:
             for api_key in api_keys:
-                client = self._get_client(api_key)
+                headers = {
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                }
+                if provider_id == "openrouter":
+                    headers["HTTP-Referer"] = "https://github.com/sjadalarshd-gif/enki-agent"
+                    headers["X-Title"] = "Enki Agent"
                 try:
-                    resp = await asyncio.to_thread(
-                        client.models.generate_content,
-                        model=model_name,
-                        contents=contents,
-                        config=cfg,
-                    )
-                    return resp, model_name
+                    resp = await client.post(endpoint, headers=headers, json=payload)
+                    if resp.status_code >= 400:
+                        # If a specific model doesn't support tool calling (400), retry once without tools
+                        body_txt = resp.text[:400]
+                        if (
+                            resp.status_code == 400
+                            and use_tools
+                            and any(k in body_txt.lower() for k in ("tool", "function", "unsupported"))
+                        ):
+                            no_tools_payload = {k: v for k, v in payload.items() if k not in ("tools", "tool_choice")}
+                            resp2 = await client.post(endpoint, headers=headers, json=no_tools_payload)
+                            if resp2.status_code < 400:
+                                return resp2.json()
+                        if resp.status_code in (429, 401, 403):
+                            provider_store.mark_key_cooldown(provider_id, api_key, seconds=60)
+                        raise RuntimeError(f"HTTP {resp.status_code}: {body_txt}")
+                    return resp.json()
                 except Exception as exc:
                     last_err = exc
-                    err_s = str(exc).lower()
-                    if any(
-                        k in err_s
-                        for k in ("429", "quota", "resource_exhausted", "503", "504", "500", "deadline", "timeout", "overloaded", "not found", "404")
-                    ):
+                    if _is_retryable_error(exc):
                         continue
                     raise
-        raise RuntimeError(f"تعذر الاتصال بموديلات Gemini: {last_err}")
+        raise RuntimeError(f"{provider_id} ({model_name}): {last_err}")
+
+    async def _run_gemini_loop(
+        self,
+        model_name: str,
+        chat_id: int,
+        history: list[dict[str, Any]],
+        user_text: str,
+        media_parts: list[tuple[bytes, str]] | None,
+        system_prompt: str,
+        attachments_out: list[dict[str, str]],
+        progress_cb: ProgressCallback | None,
+        max_steps: int,
+    ) -> str:
+        contents: list[types.Content] = []
+        for msg in history:
+            role = "user" if msg["role"] == "user" else "model"
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
+
+        user_parts: list[types.Part] = []
+        if media_parts:
+            for raw_bytes, mime_type in media_parts:
+                user_parts.append(types.Part.from_bytes(data=raw_bytes, mime_type=mime_type))
+        if user_text:
+            user_parts.append(types.Part.from_text(text=user_text))
+        elif media_parts:
+            user_parts.append(types.Part.from_text(text="افهم هذا الملف أو الرسالة الصوتية ونفّذ ما يطلبه المستخدم بدقة."))
+        contents.append(types.Content(role="user", parts=user_parts))
+
+        final_text = ""
+        for _step in range(max_steps):
+            resp = await self._call_gemini_once(model_name, contents, system_prompt, use_tools=True)
+            cand = resp.candidates[0] if resp.candidates else None
+            if not cand or not cand.content:
+                final_text = "لم أستلم رداً من النموذج، جرّب إعادة الإرسال."
+                break
+
+            contents.append(cand.content)
+            fn_calls = [p.function_call for p in (cand.content.parts or []) if p.function_call]
+
+            if not fn_calls:
+                text_chunks = [p.text for p in (cand.content.parts or []) if p.text]
+                final_text = "\n".join(text_chunks).strip() or "تم تنفيذ المطلوب."
+                break
+
+            tool_response_parts: list[types.Part] = []
+            for fc in fn_calls:
+                args = dict(fc.args) if fc.args else {}
+                result = await self._execute_tool(
+                    chat_id=chat_id,
+                    name=fc.name,
+                    args=args,
+                    attachments_out=attachments_out,
+                    progress_cb=progress_cb,
+                )
+                safe_result = json.loads(json.dumps(result, ensure_ascii=False, default=str))
+                if isinstance(safe_result, dict) and "screenshot_path" in safe_result:
+                    safe_result["screenshot_queued"] = True
+                tool_response_parts.append(
+                    types.Part.from_function_response(name=fc.name, response=safe_result)
+                )
+
+            contents.append(types.Content(role="user", parts=tool_response_parts))
+        else:
+            final_text = final_text or "وصلت للحد الأقصى من الخطوات في هذه الجولة. أرسل لي متابعة إذا أردت الاستمرار."
+        return final_text
+
+    async def _run_openai_compat_loop(
+        self,
+        provider_id: str,
+        model_name: str,
+        chat_id: int,
+        history: list[dict[str, Any]],
+        user_text: str,
+        media_parts: list[tuple[bytes, str]] | None,
+        system_prompt: str,
+        attachments_out: list[dict[str, str]],
+        progress_cb: ProgressCallback | None,
+        max_steps: int,
+    ) -> str:
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+        for msg in history:
+            role = "user" if msg["role"] == "user" else "assistant"
+            messages.append({"role": role, "content": msg["content"]})
+
+        effective_text = user_text or ""
+        image_blocks: list[dict[str, Any]] = []
+        supports_vision = bool(PROVIDER_CATALOG.get(provider_id, {}).get("supports_multimodal"))
+
+        if media_parts:
+            for raw_bytes, mime_type in media_parts:
+                if mime_type.startswith("audio/"):
+                    transcript = await self._transcribe_audio_via_groq(raw_bytes, mime_type)
+                    if transcript:
+                        effective_text = f"{effective_text}\n[تفريغ الرسالة الصوتية]: {transcript}".strip()
+                    else:
+                        effective_text = f"{effective_text}\n[أرسل المستخدم رسالة صوتية لكن مزوّد {provider_id} لا يدعم الصوت مباشرة]".strip()
+                elif mime_type.startswith("image/") and supports_vision:
+                    b64 = base64.b64encode(raw_bytes).decode("ascii")
+                    image_blocks.append({"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}})
+                elif mime_type.startswith("text/"):
+                    snippet = raw_bytes.decode("utf-8", errors="replace")[:8000]
+                    effective_text = f"{effective_text}\n[محتوى الملف النصي]:\n{snippet}".strip()
+
+        if not effective_text and media_parts:
+            effective_text = "افهم هذا الملف أو الصورة ونفّذ ما يطلبه المستخدم بدقة."
+
+        if image_blocks:
+            messages.append(
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": effective_text}] + image_blocks,
+                }
+            )
+        else:
+            messages.append({"role": "user", "content": effective_text})
+
+        final_text = ""
+        for _step in range(max_steps):
+            data = await self._call_openai_compat_once(provider_id, model_name, messages, use_tools=True)
+            choices = data.get("choices") or []
+            if not choices:
+                final_text = "لم أستلم رداً من النموذج، جرّب إعادة الإرسال."
+                break
+
+            assistant_msg = choices[0].get("message") or {}
+            tool_calls = assistant_msg.get("tool_calls") or []
+            content_text = (assistant_msg.get("content") or "").strip()
+
+            if not tool_calls:
+                final_text = content_text or "تم تنفيذ المطلوب."
+                break
+
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": assistant_msg.get("content") or "",
+                    "tool_calls": tool_calls,
+                }
+            )
+
+            for tc in tool_calls:
+                fn = tc.get("function") or {}
+                fn_name = str(fn.get("name") or "")
+                raw_args = fn.get("arguments") or "{}"
+                try:
+                    parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                except Exception:
+                    parsed_args = {}
+
+                result = await self._execute_tool(
+                    chat_id=chat_id,
+                    name=fn_name,
+                    args=parsed_args,
+                    attachments_out=attachments_out,
+                    progress_cb=progress_cb,
+                )
+                safe_result = json.loads(json.dumps(result, ensure_ascii=False, default=str))
+                if isinstance(safe_result, dict) and "screenshot_path" in safe_result:
+                    safe_result["screenshot_queued"] = True
+
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.get("id") or f"call_{fn_name}",
+                        "name": fn_name,
+                        "content": json.dumps(safe_result, ensure_ascii=False),
+                    }
+                )
+        else:
+            final_text = final_text or "وصلت للحد الأقصى من الخطوات في هذه الجولة. أرسل لي متابعة إذا أردت الاستمرار."
+        return final_text
 
     async def _execute_tool(
         self,
@@ -539,66 +854,72 @@ class EnkiBrain:
         save_history: bool = True,
         max_steps: int = 12,
     ) -> dict[str, Any]:
-        """Run Enki's autonomous multi-step tool loop and return text + attachments."""
+        """Run Enki's autonomous multi-step tool loop with live Primary -> Fallback multi-provider failover."""
         system_prompt = _build_system_prompt(chat_id)
         history = db.get_recent_messages(chat_id, limit=14) if save_history else []
-
-        contents: list[types.Content] = []
-        for msg in history:
-            role = "user" if msg["role"] == "user" else "model"
-            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
-
-        user_parts: list[types.Part] = []
-        if media_parts:
-            for raw_bytes, mime_type in media_parts:
-                user_parts.append(types.Part.from_bytes(data=raw_bytes, mime_type=mime_type))
-        if user_text:
-            user_parts.append(types.Part.from_text(text=user_text))
-        elif media_parts:
-            user_parts.append(types.Part.from_text(text="افهم هذا الملف أو الرسالة الصوتية ونفّذ ما يطلبه المستخدم بدقة."))
-
-        contents.append(types.Content(role="user", parts=user_parts))
+        has_native_media = bool(
+            media_parts and any(m.startswith("audio/") or m == "application/pdf" for _, m in media_parts)
+        )
+        chain = provider_store.get_effective_chain(prefer_multimodal=has_native_media)
+        if not chain:
+            raise RuntimeError(
+                "لم يتم ربط أي مزوّد ذكاء اصطناعي بعد! افتح لوحة التحكم عبر أمر /panel وأضف مفتاح API (مثل Gemini أو Groq أو OpenRouter)."
+            )
 
         attachments_out: list[dict[str, str]] = []
         final_text = ""
-        used_model = GEMINI_MODELS[0]
+        used_provider = chain[0]["provider"]
+        used_model = chain[0]["model"]
+        last_err: Exception | None = None
 
-        for _step in range(max_steps):
-            resp, used_model = await self._call_model_with_fallback(contents, system_prompt, use_tools=True)
-            cand = resp.candidates[0] if resp.candidates else None
-            if not cand or not cand.content:
-                final_text = "لم أستلم رداً من النموذج، جرّب إعادة الإرسال."
+        for idx, route in enumerate(chain):
+            pid = route["provider"]
+            mod = route["model"]
+            step_attachments: list[dict[str, str]] = []
+            try:
+                if idx > 0 and progress_cb:
+                    try:
+                        await progress_cb(f"🔄 تحويل تلقائي للاحتياطي ({pid} / {mod})...")
+                    except Exception:
+                        pass
+
+                if pid == "gemini":
+                    final_text = await self._run_gemini_loop(
+                        model_name=mod,
+                        chat_id=chat_id,
+                        history=history,
+                        user_text=user_text,
+                        media_parts=media_parts,
+                        system_prompt=system_prompt,
+                        attachments_out=step_attachments,
+                        progress_cb=progress_cb,
+                        max_steps=max_steps,
+                    )
+                else:
+                    final_text = await self._run_openai_compat_loop(
+                        provider_id=pid,
+                        model_name=mod,
+                        chat_id=chat_id,
+                        history=history,
+                        user_text=user_text,
+                        media_parts=media_parts,
+                        system_prompt=system_prompt,
+                        attachments_out=step_attachments,
+                        progress_cb=progress_cb,
+                        max_steps=max_steps,
+                    )
+                attachments_out = step_attachments
+                used_provider = pid
+                used_model = mod
+                provider_store.record_success(pid, mod, was_fallback=(idx > 0))
                 break
-
-            contents.append(cand.content)
-            fn_calls = [p.function_call for p in (cand.content.parts or []) if p.function_call]
-
-            if not fn_calls:
-                text_chunks = [p.text for p in (cand.content.parts or []) if p.text]
-                final_text = "\n".join(text_chunks).strip() or "تم تنفيذ المطلوب."
-                break
-
-            tool_response_parts: list[types.Part] = []
-            for fc in fn_calls:
-                args = dict(fc.args) if fc.args else {}
-                result = await self._execute_tool(
-                    chat_id=chat_id,
-                    name=fc.name,
-                    args=args,
-                    attachments_out=attachments_out,
-                    progress_cb=progress_cb,
-                )
-                # Trim huge fields before feeding back into model context
-                safe_result = json.loads(json.dumps(result, ensure_ascii=False, default=str))
-                if isinstance(safe_result, dict) and "screenshot_path" in safe_result:
-                    safe_result["screenshot_queued"] = True
-                tool_response_parts.append(
-                    types.Part.from_function_response(name=fc.name, response=safe_result)
-                )
-
-            contents.append(types.Content(role="user", parts=tool_response_parts))
+            except Exception as exc:
+                last_err = exc
+                logger.warning("Route %s/%s failed: %s", pid, mod, exc)
+                provider_store.record_error(pid, mod, str(exc))
+                continue
         else:
-            final_text = final_text or "وصلت للحد الأقصى من الخطوات في هذه الجولة. أرسل لي متابعة إذا أردت الاستمرار."
+            raise RuntimeError(f"فشلت جميع النماذج الأساسية والاحتياطية. آخر خطأ: {last_err}")
 
         if save_history:
             db.add_message(chat_id, "user", user_text or "[وسائط/رسالة صوتية]")
@@ -615,11 +936,13 @@ class EnkiBrain:
         return {
             "text": final_text,
             "attachments": final_attachments,
-            "model": used_model,
+            "model": f"{used_provider}/{used_model}",
+            "provider": used_provider,
+            "raw_model": used_model,
         }
 
     async def evaluate_web_watch(self, monitor: dict[str, Any], page_text: str) -> dict[str, Any]:
-        """Ask Gemini to evaluate whether a monitored webpage triggered the user's alert condition."""
+        """Ask the active provider chain to evaluate whether a monitored webpage triggered the user's alert condition."""
         prompt = (
             f"أنت محرك مراقبة مواقع ذكي.\n"
             f"اسم المراقبة: {monitor['name']}\n"
@@ -630,13 +953,33 @@ class EnkiBrain:
             f"أجب بصيغة JSON فقط بدون أي نص إضافي:\n"
             f'{{"should_notify": true/false, "extracted_value": "القيمة أو السعر الحالي باختصار", "alert_message": "رسالة تنبيه عربية واضحة للمستخدم إذا تحقق الشرط"}}'
         )
-        contents = [types.Content(role="user", parts=[types.Part.from_text(text=prompt)])]
-        resp, _ = await self._call_model_with_fallback(
-            contents,
-            "Return strict valid JSON only.",
-            use_tools=False,
-        )
-        raw = (resp.text or "").strip()
+        chain = provider_store.get_effective_chain()
+        raw = ""
+        for idx, route in enumerate(chain):
+            pid = route["provider"]
+            mod = route["model"]
+            try:
+                if pid == "gemini":
+                    contents = [types.Content(role="user", parts=[types.Part.from_text(text=prompt)])]
+                    resp = await self._call_gemini_once(mod, contents, "Return strict valid JSON only.", use_tools=False)
+                    raw = (resp.text or "").strip()
+                else:
+                    data = await self._call_openai_compat_once(
+                        pid,
+                        mod,
+                        [
+                            {"role": "system", "content": "Return strict valid JSON only."},
+                            {"role": "user", "content": prompt},
+                        ],
+                        use_tools=False,
+                    )
+                    raw = (((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+                provider_store.record_success(pid, mod, was_fallback=(idx > 0))
+                break
+            except Exception as exc:
+                provider_store.record_error(pid, mod, str(exc))
+                continue
+
         if raw.startswith("```"):
             raw = raw.strip("`").lstrip("json").strip()
         try:
